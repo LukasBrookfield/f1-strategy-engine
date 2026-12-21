@@ -106,7 +106,14 @@ def residual_frame(
     df: pd.DataFrame, predictions: dict[str, np.ndarray]
 ) -> pd.DataFrame:
     """One row per (model, scored lap), with the columns the plots break down by."""
-    context = ["round", "circuit", "compound", "lap_number", "stint_lap_index"]
+    context = [
+        "season",
+        "round",
+        "circuit",
+        "compound",
+        "lap_number",
+        "stint_lap_index",
+    ]
     frames = []
     for model, predicted in predictions.items():
         mask = scoring_mask(df, predicted)
