@@ -95,11 +95,12 @@ def rolling_median_last_3(laps: pd.DataFrame) -> pd.Series:
     return per_lap.reindex(laps.index).rename("rolling_median_last_3")
 
 
-def delta_to_stint_baseline(laps: pd.DataFrame) -> pd.Series:
-    """Fuel-corrected pace relative to the stint's baseline.
+def stint_baseline(laps: pd.DataFrame) -> pd.Series:
+    """The stint's baseline pace: median of its first BASELINE_LAPS representative
+    laps, fuel-corrected. The same value on every lap of the stint.
 
-    The baseline is NaN until the stint has BASELINE_LAPS representative laps
-    in the rows given.
+    NaN until the stint has BASELINE_LAPS representative laps in the rows given,
+    so under the point-in-time gate it only appears once it could be known.
     """
     pace = fuel_corrected_lap_time(laps)
     df = laps.assign(pace=pace)
@@ -111,8 +112,17 @@ def delta_to_stint_baseline(laps: pd.DataFrame) -> pd.Series:
     stats = first_k.groupby(STINT_KEY)["pace"].agg(["median", "count"])
     baseline = stats["median"].where(stats["count"] == BASELINE_LAPS)
 
-    baseline_per_lap = df[STINT_KEY].join(baseline.rename("baseline"), on=STINT_KEY)
-    return (df["pace"] - baseline_per_lap["baseline"]).rename("delta_to_stint_baseline")
+    per_lap = df[STINT_KEY].join(baseline.rename("stint_baseline"), on=STINT_KEY)
+    return per_lap["stint_baseline"]
+
+
+def delta_to_stint_baseline(laps: pd.DataFrame) -> pd.Series:
+    """Fuel-corrected pace relative to the stint's baseline: the training target.
+
+    NaN while the stint has no baseline yet.
+    """
+    delta = fuel_corrected_lap_time(laps) - stint_baseline(laps)
+    return delta.rename("delta_to_stint_baseline")
 
 
 # --- Track --------------------------------------------------------------

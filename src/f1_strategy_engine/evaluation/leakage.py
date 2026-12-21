@@ -21,8 +21,7 @@ ARMS = (PointInTimeMode.NONE, PointInTimeMode.ROWS_ONLY)
 
 def stint_baselines(table: pd.DataFrame) -> pd.Series:
     """The baseline pace of each stint, NaN if it doesn't have one yet."""
-    baseline = table[TARGET] - table["delta_to_stint_baseline"]
-    return table.assign(baseline=baseline).groupby(list(STINT_KEYS))["baseline"].first()
+    return table.groupby(list(STINT_KEYS))["stint_baseline"].first()
 
 
 def race_forecasts(
@@ -50,11 +49,10 @@ def race_forecasts(
 
         targets = full.merge(current, on=["driver", "stint"])
         targets = targets[targets["lap_number"] > targets["decision_lap"]]
+        # Swap the hindsight baseline for the one known at t. The delta column
+        # was computed from the hindsight baseline, so it goes too.
+        targets = targets.drop(columns=["stint_baseline", "delta_to_stint_baseline"])
         targets = targets.join(baselines, on=list(STINT_KEYS))
-
-        # predict() reads the baseline as pace - delta, so setting delta this way
-        # makes the model forecast from the baseline known at t
-        targets["delta_to_stint_baseline"] = targets[TARGET] - targets["baseline"]
         pairs.append(targets)
 
     return pd.concat(pairs, ignore_index=True)

@@ -91,3 +91,23 @@ def test_predict_does_not_mutate_or_refit():
     model.predict(table)
     pd.testing.assert_series_equal(model.slopes_, before)
     pd.testing.assert_frame_equal(table, copy)
+
+
+def test_predict_needs_no_target():
+    """Serving has no lap time for a lap that hasn't happened: predict must not care."""
+    table = _table(_stint("VER", 20, 0.05))
+    model = PerCompoundSlopeModel().fit(table)
+    future = table.drop(columns=["fuel_corrected_lap_time", "delta_to_stint_baseline"])
+    np.testing.assert_allclose(model.predict(future), model.predict(table))
+    NoDegradationModel().fit(table).predict(future)
+
+
+def test_predict_and_predict_delta_agree():
+    """One formula: the simulator's path and the evaluation path give one answer."""
+    table = _table(_stint("VER", 20, 0.05))
+    model = PerCompoundSlopeModel().fit(table)
+    row = table.iloc[10]
+    expected = row["stint_baseline"] + model.predict_delta(
+        "MEDIUM", int(row["stint_lap_index"])
+    )
+    assert model.predict(table)[10] == pytest.approx(expected)
