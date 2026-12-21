@@ -30,7 +30,8 @@ def per_circuit_slopes(train: pd.DataFrame) -> pd.DataFrame:
 
 def wet_rounds(weather: pd.DataFrame) -> list[int]:
     """Rounds where any weather sample recorded rain. Blunt: one wet sample counts."""
-    return sorted(weather.loc[weather["rainfall"] == True, "round"].unique())  # noqa: E712
+    wet = weather.loc[weather["rainfall"] == True, "round"].unique()  # noqa: E712
+    return sorted(int(r) for r in wet)
 
 
 def slope_variants(
