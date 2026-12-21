@@ -31,6 +31,14 @@ dev = [
     "ruff>=0.16.5",
 ]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = ["--strict-markers", "-m", "not network"]
+markers = [
+    "network: needs the internet (FastF1). Deselected by default; run with -m network",
+]
+
 [tool.ruff]
 line-length = 88
 
