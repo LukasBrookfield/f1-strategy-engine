@@ -5,13 +5,18 @@ return the fixture race (2024 R15 Zandvoort, 72 laps), so the training table is
 that one race: enough to exercise every branch, not to judge the advice.
 """
 
+import dataclasses
+
 import pandas as pd
 import pytest
 
 from f1_strategy_engine import cli
+from f1_strategy_engine.config import get_config
+from f1_strategy_engine.constants import PointInTimeMode, Session
 from f1_strategy_engine.features import build
 from f1_strategy_engine.features.build import build_features
 from f1_strategy_engine.ingest import reader
+from f1_strategy_engine.ingest.writer import write_session
 
 NOW = pd.Timestamp("2030-01-01", tz="UTC")
 
@@ -95,3 +100,28 @@ def test_stint_without_a_baseline_yet(race, capsys):
     out_lap = nor.loc[nor["stint"] == nor["stint"].max(), "lap_number"].min()
     assert recommend("NOR", int(out_lap)) == 1
     assert "No stint baseline yet" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "train",
+        "leakage-report",
+        "recommend --season 2025 --round 14 --driver NOR --lap 44",
+    ],
+)
+def test_fresh_clone_without_data_says_what_to_run(
+    monkeypatch, tmp_path, capsys, command
+):
+    empty = dataclasses.replace(get_config(), raw_dir=tmp_path)
+    monkeypatch.setattr(reader, "get_config", lambda: empty)
+    assert cli.main(command.split()) == 2
+    assert "make ingest" in capsys.readouterr().err
+
+
+def test_season_not_ingested_says_what_to_run(fixture_laps, tmp_path):
+    write_session(fixture_laps, "laps", 2024, 15, Session.R, raw_dir=tmp_path)
+    with pytest.raises(reader.RawDataMissingError, match="SEASON=2023"):
+        build.build_modelling_table(
+            NOW, PointInTimeMode.ROWS_ONLY, seasons=[2023], raw_dir=tmp_path
+        )
