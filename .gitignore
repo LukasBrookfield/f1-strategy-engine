@@ -1,6 +1,13 @@
-# My project
-*.md
-!README.md
+# Private notes and study plans (docs/ is public)
+CLAUDE.md
+.claude/
+workshops/
+ROADMAP.md
+ROADMAP-MVP.md
+docs/roadmap-mvp-audit.md
+docs/decisions/todo.md
+
+# Data
 data/**
 !data/**/
 !data/**/.gitkeep
