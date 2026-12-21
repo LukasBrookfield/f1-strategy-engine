@@ -1,0 +1,69 @@
+## ADR 002: Raw layer schema
+### Context
+- All the data for this project must be loaded through the fastf1 API, which is a Python package for retrieving live and past F1 data.
+- I am using the medallion architecture, so first I need to ingest the data without any major data cleaning or feature engineering.
+- For that, I need a schema for what I want the raw tables to look like.
+- The laps for each driver should be stored, along with all the weather recordings for each session.
+### Decision
+- The bronze layer schema is defined in schema.py using pyarrow, and enforced in writer.py when writing the parquet files to disk.
+- For now, only the races will be ingested, as no other session offers useful data.
+- The schema defined is as follows:
+#### Laps
+- **season** (int32): season the race is in
+- **round** (int32): round number of race
+- **session** (string): type of session (FP1, FP2, quali, race, etc). Currently only using "R" (race)
+- **driver** (string): driver code
+- **lap_number** (int32): lap number of recorded lap
+- **scheduled_laps** (int32): race distance in laps, known before the start. Needed for fuel correction
+- **circuit** (string): location of the race, e.g. Zandvoort
+- **event_time_utc** (datetime64[us, UTC]): time the lap finished
+- **knowledge_time_utc** (datetime64[us, UTC]): estimated time the knowledge is known to the program
+- **ingested_at_utc** (datetime64[us, UTC]): time the data was ingested
+- **source** (string): source of data: historic or live
+- **knowledge_time_rule** (string): the rule applied to the event time to get the knowledge time e.g. +2s
+- **lap_time_s** (float64): lap time result in s
+- **sector1_s** (float64): sector 1 time in s
+- **sector2_s** (float64): sector 2 time in s
+- **sector3_s** (float64): sector 3 time in s
+- **lap_start_time_utc** (datetime64[us, UTC]): UTC start time of lap
+- **pit_in_time_utc** (datetime64[us, UTC]): UTC time coming into pits (if applicable)
+- **pit_out_time_utc** (datetime64[us, UTC]): UTC time leaving the pits (if applicable)
+- **session_time_s** (float64): session clock when the lap ended, in s. ```event_time_utc``` is this value converted to UTC
+- **lap_start_session_time_s** (float64): time at which a lap started, relative to the start of the session
+- **driver_number** (string): driver ID
+- **team** (string): name of driver team
+- **stint** (int32): number of the driver's stint, starting at 1
+- **compound** (string): compound of tyres: soft, medium, etc
+- **tyre_life** (int32): number of laps done on current tyre
+- **fresh_tyre** (boolean): is tyre new or not
+- **track_status** (string): track status e.g. safety car, VSC, normal racing, etc.
+- **position** (int32): position of driver on that lap
+- **is_accurate** (boolean): is fastf1 data accurate
+- **deleted** (boolean): was lap time deleted
+- **deleted_reason** (string): why was lap time deleted e.g. track limits
+- **fastf1_generated** (bool): was data fastf1 generated
+- **speed_i1** (float64): speed at position i1
+- **speed_i2** (float64): speed at position i2
+- **speed_fl** (float64): speed at the finish line
+- **speed_st** (float64): speed at speed trap
+#### Weather
+- **season**, **round**, **session**, **event_time_utc**, **knowledge_time_utc**, **ingested_at_utc**, **source**, **knowledge_time_rule** same as in laps.
+- **sample_index** (int32): position of the sample in the session, starting at 0. Part of the key, as weather has no driver or lap
+- **relative_time** (timedelta64[ns]): time of sample relative to start of session
+- **air_temp** (float64): air temperature in degrees C
+- **humidity** (float64): % relative humidity (0-100)
+- **pressure** (float64): air pressure in hPa
+- **rainfall** (bool): True if rain was detected
+- **track_temp** (float64): track temperature in degrees C
+- **wind_direction** (int32): wind direction in degrees (0-359)
+- **wind_speed** (float64): wind speed in m/s
+### Consequences
+- Each timestamp has been converted into tz-aware UTC, so that the timezones are always consistent across the pipeline. No tz-naive timestamp will be used from this point.
+- Individual laps can be uniquely identified using the key ("season", "round", "session", "driver", "lap_number")
+- The **knowledge_time_utc** column is crucial to avoid leakage; the as_of function uses it to determine which rows are knowable at time t
+- IsPersonalBest column was deleted, as it was deemed to be unnecessary and can be derived
+- Timestamps are stored in microseconds, not nanoseconds. FastF1 is only precise to the millisecond, and fixing one unit stops pandas and parquet from converting between them silently.
+- Files are parquet, because it stores the types (CSV would lose the timezones), and use Hive-style folders (```season=2024/round=15/session=R```), so one race can be read, skipped or replaced on its own.
+- writer.py writes one file per session and skips it if it already exists, unless ```--force``` is used. It writes to a temporary file and then renames it, so a crash can't leave half a file behind.
+- Extra columns, missing columns, nulls in key columns and tz-naive timestamps all raise an error at write time. The naive check is explicit, because pyarrow would otherwise treat a naive timestamp as UTC without saying anything.
+- **Negative:** ```--force``` overwrites the old file, so the raw layer keeps no history of corrections. A live feed would need to append rows instead.
