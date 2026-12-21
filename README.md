@@ -5,11 +5,13 @@ Trained on the 2024 season only. 2025 is the held-out season, evaluated once.
 
 | Result | Value | Measured on |
 |---|---|---|
-| Lap-time RMSE, held-out races | 1.032 s vs 1.071 s for a constant-pace baseline (3.7% better) | 2024 rounds 19–24 (3,723 laps) |
-| Lap-time RMSE, held-out season | 1.242 s vs 1.340 s for a constant-pace baseline (7.3% better) | All of 2025 (18,288 laps) |
+| Lap-time RMSE, held-out races | 1.032 s vs 1.071 s for a constant-pace baseline (3.7% better; 95% CI −12.8% to +20.6%) | 2024 rounds 19–24 (5 dry races, 3,723 laps) |
+| Lap-time RMSE, held-out season | 1.242 s vs 1.340 s for a constant-pace baseline (7.3% better; 95% CI +2.3% to +12.5%) | All of 2025 (24 races, 18,288 laps) |
 | Leakage (training–serving skew) | Without the point-in-time gate, RMSE looks 1.4% better than it really is | 2024 rounds 19–24 |
 
-Every number comes from `notebooks/05_final_report.ipynb`.
+Every number comes from `notebooks/05_final_report.ipynb`. Intervals come from a bootstrap over
+races (laps within a race aren't independent). On five test races, the 2024 improvement can't be
+told apart from noise. On the 24 races of 2025, B1 beats the baseline in 99% of resamples.
 
 **Scoring fix (Dec 2026).** The first version scored every lap, including the first three clean
 laps of each stint. Those laps are the stint's baseline, so the prediction partly contained the
