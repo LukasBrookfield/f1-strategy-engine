@@ -58,6 +58,23 @@ def test_forecasts_are_only_for_later_laps(forecasts):
     assert (rows["lap_number"] > rows["decision_lap"]).all()
 
 
+def test_ignoring_deletions_changes_baselines_but_not_the_flags(
+    fixture_laps, fixture_weather, forecasts
+):
+    """Baselines as if nothing was deleted; the real flags still decide scoring."""
+    mode = PointInTimeMode.ROWS_ONLY
+    race = (fixture_laps, fixture_weather, mode, NOW)
+    ignoring = race_forecasts(*race, ignore_deletions=True)
+
+    nothing_deleted = fixture_laps.assign(deleted=False)
+    expected = race_forecasts(nothing_deleted, fixture_weather, mode, NOW)
+    pd.testing.assert_series_equal(
+        ignoring["stint_baseline"], expected["stint_baseline"]
+    )
+    assert ignoring["deleted"].any()
+    pd.testing.assert_series_equal(ignoring["deleted"], forecasts[mode]["deleted"])
+
+
 def test_cli_help_exits_cleanly(capsys):
     with pytest.raises(SystemExit) as exit_info:
         main(["--help"])
