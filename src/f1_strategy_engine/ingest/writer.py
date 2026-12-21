@@ -37,6 +37,24 @@ def session_file_path(
     )
 
 
+def _check_timezones(df: pd.DataFrame, schema: pa.Schema, table: Table) -> None:
+    """Raise if a tz-aware schema column arrives tz-naive.
+
+    pyarrow would silently treat naive values as UTC, hiding a missed conversion.
+    """
+    for field in schema:
+        if not (pa.types.is_timestamp(field.type) and field.type.tz):
+            continue
+        if (
+            field.name in df.columns
+            and getattr(df[field.name].dtype, "tz", None) is None
+        ):
+            raise TypeError(
+                f"{table}.{field.name}: expected tz-aware timestamps, "
+                f"got {df[field.name].dtype}"
+            )
+
+
 def write_session(
     df: pd.DataFrame,
     table: Table,
@@ -63,6 +81,7 @@ def write_session(
     extra = set(df.columns) - set(schema.names)
     if extra:
         raise ValueError(f"{table}: columns not in schema: {sorted(extra)}")
+    _check_timezones(df, schema, table)
     arrow_table = pa.Table.from_pandas(df, schema=schema, preserve_index=False)
 
     file_path.parent.mkdir(parents=True, exist_ok=True)

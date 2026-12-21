@@ -56,15 +56,12 @@ def test_missing_column_raises(fixture_laps, tmp_path):
         _write(fixture_laps.drop(columns="compound"), tmp_path)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known bug: pyarrow casts naive timestamps to UTC instead of raising",
-)
 def test_naive_timestamp_raises(fixture_laps, tmp_path):
+    """pyarrow alone would silently read naive values as UTC."""
     naive = fixture_laps.assign(
         knowledge_time_utc=fixture_laps["knowledge_time_utc"].dt.tz_localize(None)
     )
-    with pytest.raises((TypeError, ValueError)):
+    with pytest.raises(TypeError, match="knowledge_time_utc"):
         _write(naive, tmp_path)
 
 

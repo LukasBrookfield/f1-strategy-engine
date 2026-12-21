@@ -9,7 +9,9 @@ import pandas as pd
 import pytest
 
 from f1_strategy_engine import cli
+from f1_strategy_engine.features import build
 from f1_strategy_engine.features.build import build_features
+from f1_strategy_engine.ingest import reader
 
 NOW = pd.Timestamp("2030-01-01", tz="UTC")
 
@@ -25,8 +27,9 @@ def race(monkeypatch, fixture_laps, fixture_weather):
     def build_modelling_table(t, mode, *args, **kwargs):
         return build_features(fixture_laps, fixture_weather, NOW, mode)
 
-    monkeypatch.setattr(cli, "read_raw", read_raw)
-    monkeypatch.setattr(cli, "build_modelling_table", build_modelling_table)
+    # The CLI imports these inside the handler, so patch them where they live
+    monkeypatch.setattr(reader, "read_raw", read_raw)
+    monkeypatch.setattr(build, "build_modelling_table", build_modelling_table)
     return data
 
 

@@ -11,30 +11,12 @@ import argparse
 import logging
 import sys
 
-import fastf1
 import pandas as pd
 
-from f1_strategy_engine.config import get_config
 from f1_strategy_engine.constants import PointInTimeMode, Session
-from f1_strategy_engine.evaluation.leakage import run_leakage
-from f1_strategy_engine.evaluation.report import train_and_score
-from f1_strategy_engine.evaluation.splits import race_split
-from f1_strategy_engine.features.build import build_features, build_modelling_table
-from f1_strategy_engine.ingest.reader import read_raw
-from f1_strategy_engine.ingest.sources.fastf1_archive import enable_cache, load_session
-from f1_strategy_engine.ingest.writer import session_file_path, write_session
-from f1_strategy_engine.models.baselines import PerCompoundSlopeModel
-from f1_strategy_engine.serving.recommend import (
-    TOO_CLOSE_S,
-    current_stint,
-    recommend,
-)
-from f1_strategy_engine.simulation.parameters import (
-    compound_offsets,
-    max_stint_laps,
-    pit_loss_by_circuit,
-    pit_stops,
-)
+
+# Heavy dependencies (fastf1, scikit-learn, the pipeline) are imported inside
+# the handler that needs them, so `f1se --help` and argument errors stay fast.
 
 log = logging.getLogger(__name__)
 
@@ -44,12 +26,21 @@ INGEST_TABLES = ("laps", "weather")
 
 def get_event_schedule_rounds(season: int, include_testing: bool = False) -> list[int]:
     """Round numbers for a season, in calendar order."""
+    import fastf1
+
     schedule = fastf1.get_event_schedule(year=season, include_testing=include_testing)
     return schedule["RoundNumber"].to_list()
 
 
 def _ingest(args: argparse.Namespace) -> int:
     """Backfill sessions into the raw layer, one parquet file per session table."""
+    from f1_strategy_engine.config import get_config
+    from f1_strategy_engine.ingest.sources.fastf1_archive import (
+        enable_cache,
+        load_session,
+    )
+    from f1_strategy_engine.ingest.writer import session_file_path, write_session
+
     config = get_config()
     enable_cache()
 
@@ -112,6 +103,10 @@ def _train(args: argparse.Namespace) -> int:
     The full results, residual plot included, live in
     notebooks/04_baseline_results.ipynb.
     """
+    from f1_strategy_engine.config import get_config
+    from f1_strategy_engine.evaluation.report import train_and_score
+    from f1_strategy_engine.models.baselines import PerCompoundSlopeModel
+
     pit_mode = get_config().pit_mode if args.pit_mode is None else args.pit_mode
     run = train_and_score(pd.Timestamp.now(tz="UTC"), pit_mode)
     log.info(
@@ -132,6 +127,8 @@ def _train(args: argparse.Namespace) -> int:
 
 def _leakage_report(args: argparse.Namespace) -> int:
     """Run the forecasts under both point-in-time modes and print the gap."""
+    from f1_strategy_engine.evaluation.leakage import run_leakage
+
     table = run_leakage(pd.Timestamp.now(tz="UTC"))
     print(table.round(3).to_string())
     return 0
@@ -174,6 +171,22 @@ def _recommend(args: argparse.Namespace) -> int:
     Exit codes: 0 recommendation printed, 1 no recommendation possible for this
     race state, 2 bad input (unknown race, driver or lap).
     """
+    from f1_strategy_engine.evaluation.splits import race_split
+    from f1_strategy_engine.features.build import build_features, build_modelling_table
+    from f1_strategy_engine.ingest.reader import read_raw
+    from f1_strategy_engine.models.baselines import PerCompoundSlopeModel
+    from f1_strategy_engine.serving.recommend import (
+        TOO_CLOSE_S,
+        current_stint,
+        recommend,
+    )
+    from f1_strategy_engine.simulation.parameters import (
+        compound_offsets,
+        max_stint_laps,
+        pit_loss_by_circuit,
+        pit_stops,
+    )
+
     laps = read_raw("laps", [args.season], [args.round])
     weather = read_raw("weather", [args.season], [args.round])
     this_lap = _find_lap(laps, args)
