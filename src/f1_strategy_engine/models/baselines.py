@@ -66,8 +66,8 @@ class PerCompoundSlopeModel:
     def predict_delta(self, compound: str, stint_lap: int) -> float:
         """Seconds slower than the stint baseline on this stint lap of `compound`.
 
-        The single place the fitted formula lives: predict() and the race
-        simulator both go through it, so training and serving can't drift apart.
+        What the race simulator calls. predict() is the same line over a whole
+        table, and a test checks that the two agree.
         """
         return self.intercepts_[compound] + self.slopes_[compound] * stint_lap
 
