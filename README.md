@@ -5,11 +5,18 @@ Trained on the 2024 season only. 2025 is the held-out season, evaluated once.
 
 | Result | Value | Measured on |
 |---|---|---|
-| Lap-time RMSE, held-out races | 0.998 s vs 1.025 s for a constant-pace baseline (2.7% better) | 2024 rounds 19–24 (4,356 laps) |
-| Lap-time RMSE, held-out season | 1.193 s vs 1.277 s for a constant-pace baseline (6.6% better) | All of 2025 (21,384 laps) |
+| Lap-time RMSE, held-out races | 1.032 s vs 1.071 s for a constant-pace baseline (3.7% better) | 2024 rounds 19–24 (3,723 laps) |
+| Lap-time RMSE, held-out season | 1.242 s vs 1.340 s for a constant-pace baseline (7.3% better) | All of 2025 (18,288 laps) |
 | Leakage (training–serving skew) | Without the point-in-time gate, RMSE looks 1.4% better than it really is | 2024 rounds 19–24 |
 
 Every number comes from `notebooks/05_final_report.ipynb`.
+
+**Scoring fix (Dec 2026).** The first version scored every lap, including the first three clean
+laps of each stint. Those laps are the stint's baseline, so the prediction partly contained the
+answer. Only laps after the baseline window are scored now. The model is unchanged, and 2025 was
+re-scored with the corrected metric, not re-tuned. The old numbers were 0.998 s vs 1.025 s (2024)
+and 1.193 s vs 1.277 s (2025): the leak flattered the error by 3–5%, more than the 1.4% the
+point-in-time gate prevents.
 
 # How to run
 The `make recommend` command takes arguments --season, --round, --driver and --lap. The default is 2025, round 14, Lando Norris, lap 44.
