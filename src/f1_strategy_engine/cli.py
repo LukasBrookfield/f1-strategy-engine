@@ -180,17 +180,11 @@ def _recommend(args: argparse.Namespace) -> int:
     from f1_strategy_engine.evaluation.splits import race_split
     from f1_strategy_engine.features.build import build_features, build_modelling_table
     from f1_strategy_engine.ingest.reader import read_raw
-    from f1_strategy_engine.models.baselines import PerCompoundSlopeModel
-    from f1_strategy_engine.serving.recommend import (
-        TOO_CLOSE_S,
-        current_stint,
-        recommend,
-    )
-    from f1_strategy_engine.simulation.parameters import (
-        compound_offsets,
-        max_stint_laps,
-        pit_loss_by_circuit,
-        pit_stops,
+    from f1_strategy_engine.serving.recommend import current_stint
+    from f1_strategy_engine.serving.uncertainty import (
+        bootstrap_confidence,
+        fit_parameters,
+        rank,
     )
 
     laps = read_raw("laps", [args.season], [args.round])
@@ -206,23 +200,20 @@ def _recommend(args: argparse.Namespace) -> int:
 
     now = pd.Timestamp.now(tz="UTC")
     train, _ = race_split(build_modelling_table(now, PointInTimeMode.ROWS_ONLY))
-    model = PerCompoundSlopeModel().fit(train)
-    stops = pit_stops(train)
-    pit_losses = pit_loss_by_circuit(stops)
 
     # Only what was known when the driver finished this lap
     t = this_lap["knowledge_time_utc"]
     known = build_features(laps, weather, t, PointInTimeMode.ROWS_ONLY)
     state = current_stint(known, args.driver, args.lap)
+    params = fit_parameters(train, state["circuit"])
 
-    pit_loss = pit_losses.get(state["circuit"], stops["loss"].median())
     compound = state["compound"]
     print(
         f"Race: {args.season} R{args.round} {state['circuit']} · "
         f"Driver {args.driver} · Lap {args.lap} of {args.lap + laps_left} · "
         f"On {compound}, stint lap {state['stint_lap']}"
     )
-    if compound not in model.slopes_.index:
+    if compound not in params.model.slopes_.index:
         print(
             f"No recommendation on {compound} tyres: the degradation model is "
             "fitted on slicks only (SOFT, MEDIUM, HARD)."
@@ -230,23 +221,15 @@ def _recommend(args: argparse.Namespace) -> int:
         return 1
 
     print(
-        f"Degradation: {compound} {model.slopes_[compound]:.3f} s/lap · "
-        f"pit loss {pit_loss:.1f} s\n"
+        f"Degradation: {compound} {params.model.slopes_[compound]:.3f} s/lap · "
+        f"pit loss {params.pit_loss:.1f} s\n"
     )
 
     if pd.isna(state["baseline"]):
         print("No stint baseline yet (too few clean laps on these tyres).")
         return 1
 
-    options = recommend(
-        state,
-        args.lap,
-        laps_left,
-        model,
-        pit_loss,
-        compound_offsets(train),
-        max_stint_laps(train),
-    )
+    options = rank(state, args.lap, laps_left, params)
     if options.empty:
         print("No one-stop strategy fits within the stint lengths seen in training.")
         return 1
@@ -262,15 +245,41 @@ def _recommend(args: argparse.Namespace) -> int:
 
     runner_up = options.iloc[1]
     margin = runner_up["total"] - best["total"]
-    if margin < TOO_CLOSE_S:
+    head_to_head = f"{best['strategy']} vs {runner_up['strategy']}"
+    if args.resamples == 0:
+        print(f"\nBest: {head_to_head}, {margin:.1f} s apart (no uncertainty run).")
+        print(CAVEAT)
+        return 0
+
+    n_races = train[["season", "round"]].drop_duplicates().shape[0]
+    confidence = bootstrap_confidence(
+        train,
+        state,
+        args.lap,
+        laps_left,
+        best["strategy"],
+        runner_up["strategy"],
+        args.resamples,
+        args.seed,
+    )
+    verdict = (
+        f"Too close to call: {head_to_head}"
+        if confidence.too_close
+        else f"Recommendation: {best['strategy']}, ahead of {runner_up['strategy']}"
+    )
+    print(f"\n{verdict} by {margin:.1f} s.")
+    print(
+        f"  Over {confidence.resamples} resamples of the {n_races} training races: "
+        f"ahead in {confidence.beats_runner_up:.0%}, "
+        f"margin 90% interval {confidence.margin_low:+.1f} to "
+        f"{confidence.margin_high:+.1f} s, best of all options in "
+        f"{confidence.best_overall:.0%}."
+    )
+    if confidence.both_legal < 1:
         print(
-            f"\nToo close to call: {best['strategy']} vs {runner_up['strategy']}, "
-            f"{margin:.1f} s apart."
-        )
-    else:
-        print(
-            f"\nRecommendation: {best['strategy']}, "
-            f"{margin:.1f} s ahead of {runner_up['strategy']}."
+            f"  Both strategies fit the resampled stint limits in "
+            f"{confidence.both_legal:.0%} of resamples; an illegal best counts as "
+            "a loss, and the interval uses only resamples where both are legal."
         )
     print(CAVEAT)
     return 0
@@ -324,6 +333,16 @@ def build_parser() -> argparse.ArgumentParser:
     recommend_parser.add_argument("--round", type=int, required=True)
     recommend_parser.add_argument("--driver", required=True, help="e.g. VER")
     recommend_parser.add_argument("--lap", type=int, required=True)
+    recommend_parser.add_argument(
+        "--resamples",
+        type=int,
+        default=200,
+        help="Bootstrap resamples of the training races for the confidence "
+        "estimate (default 200, ~15 s). 0 skips it.",
+    )
+    recommend_parser.add_argument(
+        "--seed", type=int, default=0, help="Seed for the bootstrap (default 0)."
+    )
     recommend_parser.set_defaults(func=_recommend)
 
     leakage_report = subparsers.add_parser(
