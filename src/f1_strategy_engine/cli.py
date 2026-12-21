@@ -366,4 +366,11 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)-8s %(message)s",
         datefmt="%H:%M:%S",
     )
-    return args.func(args)
+
+    from f1_strategy_engine.ingest.reader import RawDataMissingError
+
+    try:
+        return args.func(args)
+    except RawDataMissingError as error:
+        _error(str(error))
+        return 2

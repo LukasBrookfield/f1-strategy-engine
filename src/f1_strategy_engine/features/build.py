@@ -14,7 +14,7 @@ from f1_strategy_engine.constants import PointInTimeMode
 from f1_strategy_engine.features import definitions as fd
 from f1_strategy_engine.features.silver import add_flags
 from f1_strategy_engine.ingest.as_of import LAP_KEYS, as_of
-from f1_strategy_engine.ingest.reader import read_raw
+from f1_strategy_engine.ingest.reader import RawDataMissingError, read_raw
 
 log = logging.getLogger(__name__)
 
@@ -102,5 +102,10 @@ def build_modelling_table(
         )
 
     laps = read_raw("laps", seasons, rounds, raw_dir)
+    if laps.empty:
+        wanted = ", ".join(map(str, seasons))
+        raise RawDataMissingError(
+            f"No raw laps for season {wanted}. Run: make ingest SEASON={seasons[0]}"
+        )
     weather = read_raw("weather", seasons, rounds, raw_dir)
     return build_features(laps, weather, t, mode)

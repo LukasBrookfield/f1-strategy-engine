@@ -12,6 +12,10 @@ from f1_strategy_engine.config import get_config
 from f1_strategy_engine.ingest.writer import Table
 
 
+class RawDataMissingError(FileNotFoundError):
+    """The raw layer doesn't hold the requested races yet."""
+
+
 def read_raw(
     table: Table,
     seasons: Sequence[int] | None = None,
@@ -20,6 +24,8 @@ def read_raw(
 ) -> pd.DataFrame:
     """Every raw row of `table`, optionally restricted to some seasons and rounds."""
     raw_dir = get_config().raw_dir if raw_dir is None else raw_dir
+    if not (raw_dir / table).is_dir():
+        raise RawDataMissingError(f"No raw {table} in {raw_dir}. Run: make ingest")
 
     filters = []
     if seasons is not None:
