@@ -22,8 +22,7 @@ class NoDegradationModel:
         return self
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
-        baseline = df["fuel_corrected_lap_time"] - df["delta_to_stint_baseline"]
-        return baseline.to_numpy(np.float64)
+        return df["stint_baseline"].to_numpy(np.float64)
 
 
 class PerCompoundSlopeModel:
@@ -64,11 +63,19 @@ class PerCompoundSlopeModel:
         self.intercepts_ = pd.Series(intercepts, dtype=np.float64)
         return self
 
+    def predict_delta(self, compound: str, stint_lap: int) -> float:
+        """Seconds slower than the stint baseline on this stint lap of `compound`.
+
+        The single place the fitted formula lives: predict() and the race
+        simulator both go through it, so training and serving can't drift apart.
+        """
+        return self.intercepts_[compound] + self.slopes_[compound] * stint_lap
+
     def predict(self, df: pd.DataFrame) -> np.ndarray:
-        baseline = df["fuel_corrected_lap_time"] - df["delta_to_stint_baseline"]
+        """Stint baseline + delta. Needs no target column, so it runs on future laps."""
         compound = df["compound"].astype(str)
         delta = (
             compound.map(self.intercepts_)
             + compound.map(self.slopes_) * df["stint_lap_index"]
         )
-        return (baseline + delta).to_numpy(np.float64)
+        return (df["stint_baseline"] + delta).to_numpy(np.float64)

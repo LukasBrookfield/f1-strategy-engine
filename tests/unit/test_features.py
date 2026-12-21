@@ -139,3 +139,13 @@ def test_weather_join_uses_latest_sample_known_and_not_stale():
 
     stale = weather.assign(knowledge_time_utc=[ts(0), ts(1), ts(400)])
     assert fd.track_temp(laps, stale).isna().tolist() == [False, True, True]
+
+
+def test_stint_baseline_is_constant_per_stint_and_matches_the_delta():
+    laps = add_flags(make_laps([80.0, 82.0, 81.0, 85.0]))
+    baseline = fd.stint_baseline(laps)
+    assert baseline.nunique() == 1
+    pd.testing.assert_series_equal(
+        fd.delta_to_stint_baseline(laps),
+        (_pace(laps) - baseline).rename("delta_to_stint_baseline"),
+    )

@@ -30,6 +30,7 @@ LAP_FEATURES: tuple[LapFeature, ...] = (
     fd.stint_lap_index,
     fd.fuel_corrected_lap_time,
     fd.rolling_median_last_3,
+    fd.stint_baseline,
     fd.delta_to_stint_baseline,
     fd.circuit,
 )

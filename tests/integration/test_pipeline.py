@@ -47,8 +47,8 @@ def test_both_arms_forecast_the_same_rows(forecasts):
 
 
 def test_honest_arm_never_has_more_baselines(forecasts):
-    leaky = forecasts[PointInTimeMode.NONE]["baseline"].notna()
-    honest = forecasts[PointInTimeMode.ROWS_ONLY]["baseline"].notna()
+    leaky = forecasts[PointInTimeMode.NONE]["stint_baseline"].notna()
+    honest = forecasts[PointInTimeMode.ROWS_ONLY]["stint_baseline"].notna()
     assert not (honest & ~leaky).any()
     assert (leaky & ~honest).any(), "the gate should remove some early baselines"
 

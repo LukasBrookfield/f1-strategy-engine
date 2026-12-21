@@ -8,8 +8,6 @@ from f1_strategy_engine.constants import SLICK_COMPOUNDS
 from f1_strategy_engine.models.baselines import PerCompoundSlopeModel
 from f1_strategy_engine.simulation.deterministic import strategy_time
 
-PACE = "fuel_corrected_lap_time"
-
 # Margins smaller than this are inside the model's noise: about 2x B1's
 # held-out RMSE per lap (~1.0 s)
 TOO_CLOSE_S = 2.0
@@ -22,7 +20,7 @@ def current_stint(known: pd.DataFrame, driver: str, lap: int) -> dict:
     stint = laps[laps["stint"] == now["stint"]]
 
     # The baseline is the same on every lap of the stint (NaN if not known yet)
-    baseline = (stint[PACE] - stint["delta_to_stint_baseline"]).mean()
+    baseline = stint["stint_baseline"].mean()
     used = set(laps["compound"].astype(str)) & set(SLICK_COMPOUNDS)
     return {
         "compound": str(now["compound"]),
@@ -43,10 +41,7 @@ def recommend(
     max_stint: pd.Series,
 ) -> pd.DataFrame:
     """Every candidate strategy and its projected remaining race time, best first."""
-
-    def delta(compound, stint_lap):
-        return model.intercepts_[compound] + model.slopes_[compound] * stint_lap
-
+    delta = model.predict_delta
     compound = state["compound"]
     stint_lap = state["stint_lap"]
     baseline = state["baseline"]
