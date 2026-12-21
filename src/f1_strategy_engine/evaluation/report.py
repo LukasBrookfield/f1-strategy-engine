@@ -16,9 +16,10 @@ import seaborn as sns
 from matplotlib.figure import Figure
 from sklearn.metrics import mean_absolute_error, root_mean_squared_error
 
-from f1_strategy_engine.constants import SLICK_COMPOUNDS, PointInTimeMode
+from f1_strategy_engine.constants import SLICK_COMPOUNDS, STINT_KEYS, PointInTimeMode
 from f1_strategy_engine.evaluation.splits import race_split
 from f1_strategy_engine.features.build import build_modelling_table
+from f1_strategy_engine.features.definitions import BASELINE_LAPS
 from f1_strategy_engine.features.silver import is_representative
 from f1_strategy_engine.models.base import DegradationModel
 from f1_strategy_engine.models.baselines import (
@@ -59,12 +60,35 @@ def train_and_score(t: pd.Timestamp, pit_mode: PointInTimeMode) -> TrainResult:
 
 
 def score_models(train: pd.DataFrame, test: pd.DataFrame) -> TrainResult:
-    """Fit every model on train and score it on test."""
-    models = {name: model_cls().fit(train) for name, model_cls in MODELS.items()}
-    predictions = {name: model.predict(test) for name, model in models.items()}
+    """Fit every model on train and score it on test.
 
-    residuals = residual_frame(test, predictions)
+    Only test laps after their stint's baseline window are scored: see
+    `after_baseline_window`.
+    """
+    models = {name: model_cls().fit(train) for name, model_cls in MODELS.items()}
+    scored = test[after_baseline_window(test)]
+    predictions = {name: model.predict(scored) for name, model in models.items()}
+
+    residuals = residual_frame(scored, predictions)
     return TrainResult(train, test, models, residuals, results_table(residuals))
+
+
+def after_baseline_window(df: pd.DataFrame) -> pd.Series:
+    """Laps raced after their stint's baseline was established.
+
+    The baseline is the median of the stint's first BASELINE_LAPS representative
+    laps. A lap inside that window is part of its own prediction, so scoring it
+    is target leakage. Scoring only later laps is what a forecast made at the
+    moment the baseline became known could be judged on.
+    """
+    keys = list(STINT_KEYS)
+    representative = df.loc[is_representative(df, df[TARGET]), [*keys, "lap_number"]]
+    ranked = representative.sort_values([*keys, "lap_number"])
+    rank = ranked.groupby(keys).cumcount() + 1
+
+    established = ranked.loc[rank == BASELINE_LAPS].set_index(keys)["lap_number"]
+    established_at = df[keys].join(established.rename("established"), on=keys)
+    return df["lap_number"] > established_at["established"]
 
 
 def scoring_mask(df: pd.DataFrame, predicted: np.ndarray) -> pd.Series:
