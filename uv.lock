@@ -464,6 +464,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastf1" },
+    { name = "matplotlib" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "pyarrow" },
@@ -482,6 +483,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastf1", specifier = ">=3.8.3" },
+    { name = "matplotlib", specifier = ">=3.10" },
     { name = "numpy", specifier = ">=2.5.2" },
     { name = "pandas", specifier = ">=2.3.3" },
     { name = "pyarrow", specifier = ">=25.0.1" },
