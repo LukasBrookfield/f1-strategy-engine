@@ -98,13 +98,14 @@ def _ingest(args: argparse.Namespace) -> int:
 
 
 def _train(args: argparse.Namespace) -> int:
-    """Fit every model on the training races and print its held-out scores.
+    """Fit every model on the training races, print and log its held-out scores.
 
     The full results, residual plot included, live in
     notebooks/04_baseline_results.ipynb.
     """
     from f1_strategy_engine.config import get_config
     from f1_strategy_engine.evaluation.report import train_and_score
+    from f1_strategy_engine.evaluation.tracking import log_run
     from f1_strategy_engine.models.baselines import PerCompoundSlopeModel
 
     pit_mode = get_config().pit_mode if args.pit_mode is None else args.pit_mode
@@ -122,6 +123,11 @@ def _train(args: argparse.Namespace) -> int:
             log.info("%s degradation slopes (s/lap):\n%s", name, model.slopes_.round(3))
 
     print(run.results.round(3).to_string())
+
+    path = log_run(
+        run.results, get_config().results_dir / "runs.csv", pit_mode=pit_mode
+    )
+    log.info("appended this run to %s", path)
     return 0
 
 

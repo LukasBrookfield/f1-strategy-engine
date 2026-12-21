@@ -2,6 +2,7 @@ train_seasons: [2024]
 holdout_season: 2025
 raw_dir: "data/raw"
 cache_dir: "data/cache"
+results_dir: "results"  # f1se train appends every run to results/runs.csv
 # pit_mode = point-in-time gate: 
 #     ROWS_ONLY = only data known at decision time
 #     NONE = no gate

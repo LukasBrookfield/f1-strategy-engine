@@ -20,6 +20,7 @@ class Config:
     holdout_season: int
     raw_dir: Path
     cache_dir: Path
+    results_dir: Path
     pit_mode: PointInTimeMode
     fuel: FuelConfig
 
@@ -64,6 +65,15 @@ def get_config() -> Config:
     holdout_season = yaml_config["holdout_season"]
     raw_dir = _resolve(yaml_config["raw_dir"], root)
     cache_dir = _resolve(yaml_config["cache_dir"], root)
+    results_dir = _resolve(yaml_config["results_dir"], root)
     pit_mode = PointInTimeMode(yaml_config["pit_mode"])
     fuel = FuelConfig(**yaml_config["fuel"])
-    return Config(train_seasons, holdout_season, raw_dir, cache_dir, pit_mode, fuel)
+    return Config(
+        train_seasons,
+        holdout_season,
+        raw_dir,
+        cache_dir,
+        results_dir,
+        pit_mode,
+        fuel,
+    )
