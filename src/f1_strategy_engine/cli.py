@@ -9,6 +9,7 @@ what make, CI and any shell wrapper read to decide whether a backfill worked.
 
 import argparse
 import logging
+import sys
 
 import fastf1
 import pandas as pd
@@ -142,24 +143,58 @@ CAVEAT = (
 )
 
 
+def _find_lap(laps: pd.DataFrame, args: argparse.Namespace) -> pd.Series | None:
+    """The raw row for the requested driver and lap, or None after printing why."""
+    race = f"{args.season} R{args.round}"
+    if laps.empty:
+        _error(f"No raw data for {race}. Run: make ingest SEASON={args.season}")
+        return None
+
+    drivers = laps[laps["driver"] == args.driver]
+    if drivers.empty:
+        known = ", ".join(sorted(laps["driver"].unique()))
+        _error(f"Driver {args.driver} not in {race}. Drivers: {known}")
+        return None
+
+    this_lap = drivers[drivers["lap_number"] == args.lap]
+    if this_lap.empty:
+        first, last = drivers["lap_number"].min(), drivers["lap_number"].max()
+        _error(f"{args.driver} has no lap {args.lap} in {race} (laps {first}-{last}).")
+        return None
+    return this_lap.iloc[0]
+
+
+def _error(message: str) -> None:
+    print(f"error: {message}", file=sys.stderr)
+
+
 def _recommend(args: argparse.Namespace) -> int:
-    """Print the best one-stop strategies for a driver after a given lap."""
+    """Print the best one-stop strategies for a driver after a given lap.
+
+    Exit codes: 0 recommendation printed, 1 no recommendation possible for this
+    race state, 2 bad input (unknown race, driver or lap).
+    """
+    laps = read_raw("laps", [args.season], [args.round])
+    weather = read_raw("weather", [args.season], [args.round])
+    this_lap = _find_lap(laps, args)
+    if this_lap is None:
+        return 2
+
+    laps_left = int(this_lap["scheduled_laps"]) - args.lap
+    if laps_left <= 0:
+        print(f"Lap {args.lap} is the last lap: there is nothing left to decide.")
+        return 1
+
     now = pd.Timestamp.now(tz="UTC")
     train, _ = race_split(build_modelling_table(now, PointInTimeMode.ROWS_ONLY))
     model = PerCompoundSlopeModel().fit(train)
     stops = pit_stops(train)
     pit_losses = pit_loss_by_circuit(stops)
 
-    laps = read_raw("laps", [args.season], [args.round])
-    weather = read_raw("weather", [args.season], [args.round])
-    this_lap = laps[(laps["driver"] == args.driver) & (laps["lap_number"] == args.lap)]
-    this_lap = this_lap.iloc[0]
-
     # Only what was known when the driver finished this lap
     t = this_lap["knowledge_time_utc"]
     known = build_features(laps, weather, t, PointInTimeMode.ROWS_ONLY)
     state = current_stint(known, args.driver, args.lap)
-    laps_left = int(this_lap["scheduled_laps"]) - args.lap
 
     pit_loss = pit_losses.get(state["circuit"], stops["loss"].median())
     compound = state["compound"]
@@ -168,6 +203,13 @@ def _recommend(args: argparse.Namespace) -> int:
         f"Driver {args.driver} · Lap {args.lap} of {args.lap + laps_left} · "
         f"On {compound}, stint lap {state['stint_lap']}"
     )
+    if compound not in model.slopes_.index:
+        print(
+            f"No recommendation on {compound} tyres: the degradation model is "
+            "fitted on slicks only (SOFT, MEDIUM, HARD)."
+        )
+        return 1
+
     print(
         f"Degradation: {compound} {model.slopes_[compound]:.3f} s/lap · "
         f"pit loss {pit_loss:.1f} s\n"
@@ -193,7 +235,13 @@ def _recommend(args: argparse.Namespace) -> int:
     for strategy, total in options.head(5).itertuples(index=False):
         print(f"  {strategy:<24} projected remaining time {total:8.1f} s")
 
-    best, runner_up = options.iloc[0], options.iloc[1]
+    best = options.iloc[0]
+    if len(options) == 1:
+        print(f"\nOnly one legal strategy left: {best['strategy']}.")
+        print(CAVEAT)
+        return 0
+
+    runner_up = options.iloc[1]
     margin = runner_up["total"] - best["total"]
     if margin < TOO_CLOSE_S:
         print(
