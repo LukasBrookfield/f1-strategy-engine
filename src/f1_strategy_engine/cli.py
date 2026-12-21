@@ -135,8 +135,13 @@ def _leakage_report(args: argparse.Namespace) -> int:
     """Run the forecasts under both point-in-time modes and print the gap."""
     from f1_strategy_engine.evaluation.leakage import run_leakage
 
-    table = run_leakage(pd.Timestamp.now(tz="UTC"))
-    print(table.round(3).to_string())
+    report = run_leakage(pd.Timestamp.now(tz="UTC"))
+    for title, table in [
+        ("1. Gate off (NONE) vs on (ROWS_ONLY)", report.overall),
+        ("2. Forecasts only the leaky arm can make, by laps ahead", report.by_horizon),
+        ("3. Knowing deleted laps in advance (gate on)", report.deletions),
+    ]:
+        print(f"\n{title}\n{table.round(3).to_string()}")
     return 0
 
 
