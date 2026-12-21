@@ -33,8 +33,11 @@ def race(monkeypatch, fixture_laps, fixture_weather):
     return data
 
 
-def recommend(driver: str, lap: int) -> int:
-    args = f"recommend --season 2024 --round 15 --driver {driver} --lap {lap}"
+def recommend(driver: str, lap: int, resamples: int = 5) -> int:
+    args = (
+        f"recommend --season 2024 --round 15 --driver {driver} --lap {lap} "
+        f"--resamples {resamples}"
+    )
     return cli.main(args.split())
 
 
@@ -42,7 +45,13 @@ def test_normal_recommendation(race, capsys):
     assert recommend("NOR", 40) == 0
     out = capsys.readouterr().out
     assert "Recommendation" in out or "Too close to call" in out
+    assert "Over 5 resamples of the 1 training races" in out
     assert cli.CAVEAT in out
+
+
+def test_resamples_zero_skips_the_bootstrap(race, capsys):
+    assert recommend("NOR", 40, resamples=0) == 0
+    assert "no uncertainty run" in capsys.readouterr().out
 
 
 def test_unknown_driver_exits_2(race, capsys):

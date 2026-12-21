@@ -8,10 +8,6 @@ from f1_strategy_engine.constants import SLICK_COMPOUNDS
 from f1_strategy_engine.models.baselines import PerCompoundSlopeModel
 from f1_strategy_engine.simulation.deterministic import strategy_time
 
-# Margins smaller than this are inside the model's noise: about 2x B1's
-# held-out RMSE per lap (~1.0 s)
-TOO_CLOSE_S = 2.0
-
 
 def current_stint(known: pd.DataFrame, driver: str, lap: int) -> dict:
     """Where the driver is at the end of `lap`, from what was known at that time."""
